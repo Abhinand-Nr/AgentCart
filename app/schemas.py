@@ -1,7 +1,7 @@
 from decimal import Decimal
-from pydantic import BaseModel,EmailStr,  ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field
 from datetime import datetime
-
+from app.models import MandateMode
 
 
 class ProductOut(BaseModel):
@@ -75,3 +75,29 @@ class OrderOut(BaseModel):
     total: Decimal
     created_at: datetime
     items: list[OrderItemOut]
+
+class MandateCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    budget: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
+    allowed_categories: list[str] = Field(min_length=1)
+    max_item_price: Decimal | None = Field(default=None, gt=0, max_digits=10, decimal_places=2)
+    expires_at: AwareDatetime
+    mode: MandateMode = MandateMode.ASK_FIRST
+
+
+class MandateOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    budget: Decimal
+    spent: Decimal
+    remaining: Decimal
+    allowed_categories: list[str]
+    max_item_price: Decimal | None
+    expires_at: datetime
+    mode: MandateMode
+    status: str
+    effective_status: str
+    created_at: datetime
+    revoked_at: datetime | None

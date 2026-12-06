@@ -31,9 +31,10 @@ def db():
     yield session
     session.close()
     with engine.begin() as conn:
-            conn.execute(text(
-            "TRUNCATE order_items, orders, cart_items, products, users RESTART IDENTITY CASCADE"
+        conn.execute(text(
+            "TRUNCATE mandates, order_items, orders, cart_items, products, users RESTART IDENTITY CASCADE"
         ))
+ 
 
 
 @pytest.fixture
