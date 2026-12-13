@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from app import policy
 from app.errors import BadRequestError, ConflictError, NotFoundError, PolicyRejectedError
 from app.models import CartItem, Mandate, Order, OrderItem, Product
-
+from app.services import audit
 
 def checkout(db: Session, user_id: int, mandate_id: int | None = None) -> Order:
     try:
@@ -28,6 +28,8 @@ def checkout(db: Session, user_id: int, mandate_id: int | None = None) -> Order:
                 .execution_options(populate_existing=True)
             ).first()
             if mandate is None:
+
+                
                 raise NotFoundError(f"Mandate {mandate_id} not found")
 
         # Lock the product rows (same as Part 9).
@@ -80,6 +82,11 @@ def checkout(db: Session, user_id: int, mandate_id: int | None = None) -> Order:
         db.add(order)
         for item in cart_items:
             db.delete(item)
+
+        if mandate is not None:  # NEW: write it in the diary, in the same transaction
+            db.flush()
+            audit.record(db, user_id, "checkout.approved",
+                         f"order #{order.id}, total {total}", mandate.id)
 
         db.commit()
     except Exception:

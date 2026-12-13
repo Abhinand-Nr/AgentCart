@@ -100,6 +100,9 @@ class Mandate(Base):
     )
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    key_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    key_prefix: Mapped[str | None] = mapped_column(String(12), nullable=True)
+
     @property
     def remaining(self) -> Decimal:
         return self.budget - self.spent
@@ -111,3 +114,18 @@ class Mandate(Base):
         if self.expires_at <= datetime.now(timezone.utc):
             return "EXPIRED"
         return "ACTIVE"
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    mandate_id: Mapped[int | None] = mapped_column(ForeignKey("mandates.id"), nullable=True)
+    actor: Mapped[str] = mapped_column(String(20))
+    action: Mapped[str] = mapped_column(String(50))
+    detail: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    

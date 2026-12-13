@@ -32,7 +32,7 @@ def db():
     session.close()
     with engine.begin() as conn:
         conn.execute(text(
-            "TRUNCATE mandates, order_items, orders, cart_items, products, users RESTART IDENTITY CASCADE"
+            "TRUNCATE audit_logs, mandates, order_items, orders, cart_items, products, users RESTART IDENTITY CASCADE"
         ))
  
 
@@ -77,4 +77,4 @@ def auth_client(client, user):
 
 @pytest.fixture
 def session_factory():
-    return TestingSession
+    return TestingSession

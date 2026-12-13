@@ -4,6 +4,9 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 import jwt
 from dotenv import load_dotenv
+import hashlib
+
+import secrets
 
 load_dotenv()
 
@@ -33,3 +36,13 @@ def create_access_token(user_id: int) -> str:
 def decode_access_token(token: str) -> int:
     payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
     return int(payload["sub"])
+
+AGENT_KEY_START = "ac_"
+
+
+def new_agent_key() -> str:
+    return AGENT_KEY_START + secrets.token_urlsafe(32)
+
+
+def hash_agent_key(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()

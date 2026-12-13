@@ -1,5 +1,5 @@
 from app.handlers import register_handlers
-from app.routers import auth, cart, mandates, orders, products
+from app.routers import agent, audit, auth, cart, mandates, orders, products
 from fastapi import FastAPI
 
 app = FastAPI(title="AgentCart")
@@ -10,6 +10,8 @@ app.include_router(cart.router)
 app.include_router(auth.router)
 app.include_router(orders.router)
 app.include_router(mandates.router)
+app.include_router(audit.router)
+app.include_router(agent.router)
 
 @app.get("/api/hello")
 def hello() -> dict:

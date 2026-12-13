@@ -4,9 +4,11 @@ from sqlalchemy import distinct, select
 from sqlalchemy.orm import Session
 
 from app import policy
-from app.errors import BadRequestError, NotFoundError
+from app.errors import BadRequestError, NotFoundError, UnauthorizedError
 from app.models import CartItem, Mandate, MandateStatus, Product
 from app.schemas import MandateCreate
+from app.security import hash_agent_key, new_agent_key
+from app.services import audit
 
 
 def create_mandate(db: Session, user_id: int, data: MandateCreate) -> Mandate:
@@ -33,6 +35,8 @@ def create_mandate(db: Session, user_id: int, data: MandateCreate) -> Mandate:
         mode=data.mode,
     )
     db.add(mandate)
+    db.flush()  # NEW: gives the mandate its id, so the diary can mention it
+    audit.record(db, user_id, "mandate.created", f"'{mandate.name}', budget {mandate.budget}", mandate.id)
     db.commit()
     db.refresh(mandate)
     return mandate
@@ -55,6 +59,7 @@ def revoke_mandate(db: Session, user_id: int, mandate_id: int) -> Mandate:
     if mandate.status != MandateStatus.REVOKED:
         mandate.status = MandateStatus.REVOKED
         mandate.revoked_at = datetime.now(timezone.utc)
+        audit.record(db, user_id, "mandate.revoked", f"'{mandate.name}' torn up", mandate.id)
         db.commit()
         db.refresh(mandate)
     return mandate
@@ -72,3 +77,34 @@ def check_cart(db: Session, user_id: int, mandate_id: int) -> policy.Decision:
         for c, p in rows
     ]
     return policy.evaluate(lines, mandate, datetime.now(timezone.utc))
+
+
+def issue_key(db: Session, user_id: int, mandate_id: int) -> tuple[Mandate, str]:
+    mandate = get_mandate(db, user_id, mandate_id)
+    if mandate.effective_status != "ACTIVE":
+        raise BadRequestError("Can't make a key for a revoked or expired mandate")
+
+    key = new_agent_key()
+    mandate.key_hash = hash_agent_key(key)  # only the fingerprint is saved
+    mandate.key_prefix = key[:10]           # a short label so you can tell keys apart
+    audit.record(db, user_id, "key.issued", f"key {mandate.key_prefix}...", mandate.id)
+    db.commit()
+    db.refresh(mandate)
+    return mandate, key  # the real key leaves the server once, right here
+
+
+def mandate_for_key(db: Session, key: str) -> Mandate:
+    mandate = db.scalars(
+        select(Mandate).where(Mandate.key_hash == hash_agent_key(key))
+    ).first()
+    if mandate is None:
+        raise UnauthorizedError("Invalid agent key")
+
+    status = mandate.effective_status
+    if status != "ACTIVE":
+        audit.record(db, mandate.user_id, "key.rejected",
+                     f"key {mandate.key_prefix}... used but mandate is {status}",
+                     mandate.id, actor="agent")
+        db.commit()
+        raise UnauthorizedError(f"This key's mandate is {status.lower()}")
+    return mandate

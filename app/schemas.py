@@ -101,6 +101,7 @@ class MandateOut(BaseModel):
     effective_status: str
     created_at: datetime
     revoked_at: datetime | None
+    key_prefix: str | None
 
 class DecisionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -108,3 +109,20 @@ class DecisionOut(BaseModel):
     outcome: Outcome
     reasons: list[str]
     total: Decimal
+
+class AgentKeyOut(BaseModel):
+    mandate_id: int
+    key: str
+    key_prefix: str
+    warning: str = "Copy this key now. You will never see it again."
+
+
+class AuditEntryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    mandate_id: int | None
+    actor: str
+    action: str
+    detail: str
+    created_at: datetime

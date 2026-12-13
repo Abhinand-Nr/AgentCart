@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
-from app.schemas import DecisionOut, MandateCreate, MandateOut
+from app.schemas import AgentKeyOut, DecisionOut, MandateCreate, MandateOut
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import User
@@ -32,3 +32,9 @@ def revoke(mandate_id: int, user: User = Depends(get_current_user), db: Session 
 @router.post("/{mandate_id}/check", response_model=DecisionOut)
 def check(mandate_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return mandate_service.check_cart(db, user.id, mandate_id)
+
+
+@router.post("/{mandate_id}/key", response_model=AgentKeyOut, status_code=status.HTTP_201_CREATED)
+def make_key(mandate_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    mandate, key = mandate_service.issue_key(db, user.id, mandate_id)
+    return AgentKeyOut(mandate_id=mandate.id, key=key, key_prefix=mandate.key_prefix)
