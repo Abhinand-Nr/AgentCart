@@ -1,13 +1,15 @@
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.errors import BadRequestError, ConflictError, NotFoundError
-from app.models import CartItem, Order, OrderItem, Product
+from app import policy
+from app.errors import BadRequestError, ConflictError, NotFoundError, PolicyRejectedError
+from app.models import CartItem, Mandate, Order, OrderItem, Product
 
 
-def checkout(db: Session, user_id: int) -> Order:
+def checkout(db: Session, user_id: int, mandate_id: int | None = None) -> Order:
     try:
         cart_items = db.scalars(
             select(CartItem).where(CartItem.user_id == user_id)
@@ -15,8 +17,20 @@ def checkout(db: Session, user_id: int) -> Order:
         if not cart_items:
             raise BadRequestError("Your cart is empty")
 
-        # Lock these product rows. Anyone else checking out the same
-        # products waits here until we commit or roll back.
+        # NEW: paying with a slip? Lock the slip first, so two checkouts
+        # on the same slip take turns instead of both spending it.
+        mandate = None
+        if mandate_id is not None:
+            mandate = db.scalars(
+                select(Mandate)
+                .where(Mandate.id == mandate_id, Mandate.user_id == user_id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            ).first()
+            if mandate is None:
+                raise NotFoundError(f"Mandate {mandate_id} not found")
+
+        # Lock the product rows (same as Part 9).
         product_ids = [item.product_id for item in cart_items]
         locked = db.scalars(
             select(Product)
@@ -26,6 +40,23 @@ def checkout(db: Session, user_id: int) -> Order:
             .execution_options(populate_existing=True)
         ).all()
         products = {p.id: p for p in locked}
+
+        # NEW: ask the guard before touching anything.
+        if mandate is not None:
+            lines = [
+                policy.Line(
+                    name=products[item.product_id].name,
+                    category=products[item.product_id].category,
+                    price=products[item.product_id].price,
+                    quantity=item.quantity,
+                )
+                for item in cart_items
+            ]
+            decision = policy.evaluate(lines, mandate, datetime.now(timezone.utc))
+            if decision.outcome == policy.Outcome.REJECT:
+                raise PolicyRejectedError("Mandate said no: " + "; ".join(decision.reasons))
+            if decision.outcome == policy.Outcome.NEEDS_APPROVAL:
+                raise ConflictError("Needs your approval first: " + "; ".join(decision.reasons))
 
         order = Order(user_id=user_id, total=Decimal("0.00"))
         total = Decimal("0.00")
@@ -44,6 +75,8 @@ def checkout(db: Session, user_id: int) -> Order:
             total += product.price * item.quantity
 
         order.total = total
+        if mandate is not None:
+            mandate.spent += total  # NEW: the slip remembers what it paid for
         db.add(order)
         for item in cart_items:
             db.delete(item)

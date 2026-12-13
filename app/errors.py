@@ -23,3 +23,7 @@ class ConflictError(AppError):
 class UnauthorizedError(AppError):
     status_code = 401
     code = "unauthorized"
+
+class PolicyRejectedError(AppError):
+    status_code = 403
+    code = "policy_rejected"

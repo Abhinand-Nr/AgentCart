@@ -3,8 +3,9 @@ from datetime import datetime, timezone
 from sqlalchemy import distinct, select
 from sqlalchemy.orm import Session
 
+from app import policy
 from app.errors import BadRequestError, NotFoundError
-from app.models import Mandate, MandateStatus, Product
+from app.models import CartItem, Mandate, MandateStatus, Product
 from app.schemas import MandateCreate
 
 
@@ -57,3 +58,17 @@ def revoke_mandate(db: Session, user_id: int, mandate_id: int) -> Mandate:
         db.commit()
         db.refresh(mandate)
     return mandate
+
+def check_cart(db: Session, user_id: int, mandate_id: int) -> policy.Decision:
+    mandate = get_mandate(db, user_id, mandate_id)
+    rows = db.execute(
+        select(CartItem, Product)
+        .join(Product, CartItem.product_id == Product.id)
+        .where(CartItem.user_id == user_id)
+        .order_by(CartItem.id)
+    ).all()
+    lines = [
+        policy.Line(name=p.name, category=p.category, price=p.price, quantity=c.quantity)
+        for c, p in rows
+    ]
+    return policy.evaluate(lines, mandate, datetime.now(timezone.utc))

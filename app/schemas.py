@@ -2,7 +2,7 @@ from decimal import Decimal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field
 from datetime import datetime
 from app.models import MandateMode
-
+from app.policy import Outcome
 
 class ProductOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -101,3 +101,10 @@ class MandateOut(BaseModel):
     effective_status: str
     created_at: datetime
     revoked_at: datetime | None
+
+class DecisionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    outcome: Outcome
+    reasons: list[str]
+    total: Decimal

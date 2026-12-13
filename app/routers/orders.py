@@ -11,8 +11,12 @@ router = APIRouter(prefix="/api/orders", tags=["orders"])
 
 
 @router.post("/checkout", response_model=OrderOut, status_code=status.HTTP_201_CREATED)
-def checkout(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return order_service.checkout(db, user.id)
+def checkout(
+    mandate_id: int | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return order_service.checkout(db, user.id, mandate_id)
 
 
 @router.get("", response_model=list[OrderOut])

@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
-
+from app.schemas import DecisionOut, MandateCreate, MandateOut
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import User
-from app.schemas import MandateCreate, MandateOut
+
 from app.services import mandates as mandate_service
 
 router = APIRouter(prefix="/api/mandates", tags=["mandates"])
@@ -28,3 +28,7 @@ def one(mandate_id: int, user: User = Depends(get_current_user), db: Session = D
 @router.post("/{mandate_id}/revoke", response_model=MandateOut)
 def revoke(mandate_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return mandate_service.revoke_mandate(db, user.id, mandate_id)
+
+@router.post("/{mandate_id}/check", response_model=DecisionOut)
+def check(mandate_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return mandate_service.check_cart(db, user.id, mandate_id)
