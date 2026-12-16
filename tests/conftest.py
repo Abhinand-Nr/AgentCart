@@ -58,8 +58,7 @@ def client(db):
         yield db
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as c:
-        yield c
+    yield TestClient(app)
     app.dependency_overrides.clear()
 
 @pytest.fixture
@@ -77,4 +76,4 @@ def auth_client(client, user):
 
 @pytest.fixture
 def session_factory():
-    return TestingSession
+    return TestingSession
